@@ -76,3 +76,19 @@ def test_api_reports_the_check_and_keeps_the_prediction(mode: str) -> None:
         bodies.append(send(client))
     assert [b["input_check"] and b["input_check"]["accepted"] for b in bodies] == [True, False, None]
     assert bodies[0]["top_predictions"] == bodies[1]["top_predictions"] == bodies[2]["top_predictions"]
+
+
+def test_dermoscopy_check_averages_both_mirrored_views() -> None:
+    noise = np.random.default_rng(0).integers(0, 255, (12, 16, 3), dtype=np.uint8)
+    image = Image.fromarray(noise).resize((448, 448), Image.Resampling.BICUBIC)
+    with TestClient(create_app(load_settings())) as client:
+        service = client.app.state.model_service
+        weight = torch.linspace(-1, 1, 1536, dtype=torch.float64, device=service.device)
+        service.gate = InputGate(dict.fromkeys(SHA, weight), dict.fromkeys(SHA, 0.0))
+        mirrored = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+
+        def gap(mode: str) -> float:
+            a, b = (service.predict(i, mode)["input_check"]["score"] for i in (image, mirrored))
+            return abs(a - b)
+
+        assert gap("dermoscopy") < 1e-2 < gap("clinical")

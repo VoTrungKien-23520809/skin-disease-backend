@@ -361,7 +361,9 @@ class DinoV2SkinService:
                     raw = scores.softmax(dim=-1).mean(dim=0).cpu()
                     probabilities = raw
                     order = torch.argsort(probabilities, descending=True)
-                input_check = self.gate.check(feats[:1], mode) if self.gate is not None else None
+                # Same features the gate was fitted on: the mean over the views used for this mode.
+                pooled = feats.mean(dim=0, keepdim=True)
+                input_check = self.gate.check(pooled, mode) if self.gate is not None else None
             target = int(order[0])
             heatmap = self._gradcam(m, pixels, target) if explain else None
 

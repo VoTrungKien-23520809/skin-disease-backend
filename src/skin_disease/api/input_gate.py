@@ -37,7 +37,7 @@ class InputGate:
     artifact_sha256: str = ""
 
     def check(self, features: Tensor, mode: str) -> dict:
-        """``features`` holds the pooled tokens of the original view, shape (1, dim)."""
+        """``features`` holds the pooled tokens averaged over the mode's views, shape (1, dim)."""
         score = float(features[0].double() @ self.weights[mode]) + self.bias[mode]
         accepted = score >= 0
         title, message = ("", "") if accepted else REJECTED[mode]

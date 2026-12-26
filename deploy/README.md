@@ -19,10 +19,10 @@ The weights are not in this repository. Either add them to a private image, as b
 This is the deployment used for the demonstration. Check first that the active subscription belongs to you: `az account show` also lists subscriptions other people shared with you.
 
 1. Create a resource group and a Basic container registry. Leave the admin user and anonymous pull off.
-2. Build this repository as `derma-api:0.6.0`, then a second private image that adds the weights:
+2. Build this repository as `derma-api:0.6.1`, then a second private image that adds the weights:
 
    ```dockerfile
-   FROM <registry>.azurecr.io/derma-api:0.6.0
+   FROM <registry>.azurecr.io/derma-api:0.6.1
    COPY --chown=app checkpoints checkpoints
    RUN python scripts/verify_models.py
    ```
@@ -33,7 +33,7 @@ This is the deployment used for the demonstration. Check first that the active s
 
    ```bash
    az containerapp create -g <group> -n derma --environment <environment> \
-     --image <registry>.azurecr.io/derma-api:0.6.0-models \
+     --image <registry>.azurecr.io/derma-api:0.6.1-models \
      --registry-server <registry>.azurecr.io --registry-identity system \
      --cpu 2 --memory 4Gi --min-replicas 0 --max-replicas 1 \
      --ingress external --target-port 7860 \

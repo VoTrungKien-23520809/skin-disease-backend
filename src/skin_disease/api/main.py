@@ -113,7 +113,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="Skin Disease KLTN API",
         description="Inference cho app: ảnh chụp thường (DermNet 23 nhóm) và kính soi da (HAM10000).",
-        version="0.6.0",
+        version="0.6.1",
         lifespan=lifespan,
     )
     @app.middleware("http")

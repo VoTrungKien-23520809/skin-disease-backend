@@ -27,15 +27,17 @@ Grad-CAM targets the predicted class on the original view, using the last transf
 
 A linear head on the pooled backbone features decides whether an upload looks like a skin photograph (`clinical`) or a dermoscopic image (`dermoscopy`). The response field `input_check` holds `accepted`, `score`, `title` and `message`. The prediction is still returned, and the app lets the user open it. Without `checkpoints/input_gate.npz` the field is `null`.
 
-Negatives come from COCO val2017. Images were split 50/25/25 into fitting, threshold and test parts. Images linked by lesion, patient, case, SHA-256 or pHash distance up to 4 stay together, and the classifiers' test images were used only for testing. Seventeen COCO close-ups of human skin were removed before fitting.
+Negatives come from COCO val2017. Images were split 50/25/25 into fitting, threshold and test parts. Images linked by lesion, patient, case, SHA-256 or pHash distance up to 4 stay together, and the classifiers' test images were used only for testing. Seventeen COCO close-ups of human skin were removed before fitting. Features are pooled as at inference: one view for `clinical`, the mean of the original and mirrored views for `dermoscopy`. The [training code](https://github.com/VoTrungKien-23520809/skin-disease-research/tree/main/scripts/input_gate) is in the research repository.
 
 | Test images | `clinical` rejected | `dermoscopy` rejected |
 | --- | --- | --- |
 | Valid: DermNet or HAM10000, not linked to validation | 17 / 3948 (0.43%) | 21 / 1900 (1.11%) |
 | Valid: also not linked to classifier training images | 13 / 3540 (0.37%) | 9 / 1202 (0.75%) |
-| Valid for `clinical` only: PAD-UFES-20 | 0 / 165 | 155 / 165 (93.9%) |
-| Valid for `clinical` only: SCIN | 0 / 132 | 131 / 132 (99.2%) |
+| Valid for `clinical` only: PAD-UFES-20 | 0 / 165 | 156 / 165 (94.5%) |
+| Valid for `clinical` only: SCIN | 0 / 132 | 132 / 132 (100%) |
 | Unrelated: COCO | 1225 / 1254 (97.7%) | 1253 / 1254 (99.9%) |
+
+The check can reject a real lesion. On the full HAM10000 test set it rejected 22 of 2,003 images, including 3 of 239 melanomas and 3 of 106 basal cell carcinomas. The classifier named all six correctly and raised its cancer alert. The app shows that alert next to the rejection notice.
 
 Healthy skin is accepted on purpose. Screenshots and document scans were too few for a reliable rate (3 of 6 and 20 of 22 rejected in `clinical` mode).
 
@@ -53,12 +55,12 @@ uv sync --locked --dev
 
 ### 2. Install the private model bundle
 
-Obtain `Derma-Backend-Models-v0.6.0.zip` from the project maintainer. The weights and regression fixtures are distributed separately from Git. A source checkout alone cannot start the service. No training notebooks or image datasets are required.
+Obtain `Derma-Backend-Models-v0.6.1.zip` from the project maintainer. The weights and regression fixtures are distributed separately from Git. A source checkout alone cannot start the service. No training notebooks or image datasets are required.
 
 From the repository root, adapt the archive path if needed. Skip extraction if the bundle is already installed.
 
 ```powershell
-Expand-Archive -LiteralPath "$HOME\Downloads\Derma-Backend-Models-v0.6.0.zip" -DestinationPath .
+Expand-Archive -LiteralPath "$HOME\Downloads\Derma-Backend-Models-v0.6.1.zip" -DestinationPath .
 uv run --locked python scripts/verify_models.py --regression
 ```
 
