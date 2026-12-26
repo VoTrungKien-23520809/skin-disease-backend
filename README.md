@@ -2,6 +2,14 @@
 
 FastAPI inference service for [Derma Mobile](https://github.com/VoTrungKien-23520809/skin-disease-mobile), a graduation thesis project at the University of Information Technology, VNU-HCM. The client uploads one image and selects the acquisition mode. The server returns three ranked predictions, a confidence indicator, a Vietnamese recommendation and, on request, a Grad-CAM overlay.
 
+The complete project is split into three repositories:
+
+| Repository | Contents |
+| --- | --- |
+| [skin-disease-mobile](https://github.com/VoTrungKien-23520809/skin-disease-mobile) | Android app (Kotlin Multiplatform, Compose) |
+| **skin-disease-backend** (this repository) | FastAPI service with the two DINOv2 models and Grad-CAM |
+| [skin-disease-research](https://github.com/VoTrungKien-23520809/skin-disease-research) | Notebooks, experiment results and evaluation scripts |
+
 **Research use only.** Neither classifier has a healthy-skin class. The service can assign a high score to an unrelated image. Its outputs cannot establish or rule out a diagnosis. Use synthetic or authorized, de-identified inputs.
 
 ## Models
