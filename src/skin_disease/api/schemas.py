@@ -85,6 +85,13 @@ class Recommendation(BaseModel):
     message: str
 
 
+class InputCheck(BaseModel):
+    accepted: bool
+    score: float
+    title: str
+    message: str
+
+
 class PredictResponse(BaseModel):
     request_id: str
     mode: str
@@ -95,6 +102,8 @@ class PredictResponse(BaseModel):
     model_confidence: float = Field(ge=0.0, le=1.0)
     raw_model_confidence: float = Field(ge=0.0, le=1.0)
     confidence_kind: str
+    # None when the server has no input gate file.
+    input_check: InputCheck | None = None
     low_confidence: bool
     confidence_threshold: float = Field(ge=0.0, le=1.0)
     malignant_in_top3: bool

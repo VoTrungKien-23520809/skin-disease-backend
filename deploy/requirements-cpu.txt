@@ -1,0 +1,13 @@
+# Same versions as pyproject.toml, with CPU wheels of PyTorch. Keep both files in step.
+--extra-index-url https://download.pytorch.org/whl/cpu
+fastapi==0.141.1
+huggingface-hub==0.36.2
+numpy==2.5.2
+pillow==12.3.0
+pydantic==2.13.5
+python-multipart>=0.0.20,<1
+starlette==1.6.0
+torch==2.11.0+cpu
+torchvision==0.26.0+cpu
+transformers==4.57.6
+uvicorn[standard]==0.52.4

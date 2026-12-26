@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import time
 from contextlib import asynccontextmanager
 from io import BytesIO
 from typing import Annotated, Literal
 from uuid import uuid4
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile, status
+from fastapi import (
+    FastAPI,
+    File,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.concurrency import run_in_threadpool
 
@@ -93,7 +103,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             runtime_settings.dermnet_run_dir, runtime_settings.ham_run_dir,
             runtime_settings.dermnet_head_path,
         )
-        service = DinoV2SkinService(specs, runtime_settings.device)
+        service = DinoV2SkinService(
+            specs, runtime_settings.device, runtime_settings.input_gate_path
+        )
         await run_in_threadpool(service.load)
         app.state.model_service = service
         yield
@@ -101,16 +113,33 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(
         title="Skin Disease KLTN API",
         description="Inference cho app: ảnh chụp thường (DermNet 23 nhóm) và kính soi da (HAM10000).",
-        version="0.5.0",
+        version="0.6.0",
         lifespan=lifespan,
     )
+    @app.middleware("http")
+    async def check_before_reading_body(request: Request, call_next):
+        # A dependency would run after the whole upload has been received.
+        expected = runtime_settings.api_key
+        if expected is not None and request.url.path.rstrip("/") not in ("", "/health"):
+            given = request.headers.get("x-api-key", "")
+            if not hmac.compare_digest(given.encode(), expected.encode()):
+                return JSONResponse({"detail": "Thiếu hoặc sai mã truy cập."}, status_code=401)
+        length = request.headers.get("content-length", "")
+        limit = runtime_settings.max_upload_bytes
+        if length.isdigit() and int(length) > limit + 64 * 1024:
+            detail = f"Ảnh vượt quá {limit // (1024 * 1024)} MB."
+            return JSONResponse({"detail": detail}, status_code=413)
+        return await call_next(request)
+
+    # Added last so that it stays outermost and answers browser preflight requests.
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(runtime_settings.allowed_origins),
         allow_credentials=False,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Content-Type", "X-API-Key"],
     )
+
 
     @app.get("/", tags=["system"])
     async def root() -> dict[str, str]:

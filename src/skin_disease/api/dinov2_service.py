@@ -27,6 +27,7 @@ from torchvision import transforms
 from transformers import Dinov2Config, Dinov2ForImageClassification
 
 from .config import DERMNET_HEAD, DERMNET_RUN_DIR, HAM_RUN_DIR
+from .input_gate import InputGate, load_input_gate
 from .rbf_head import RbfHead, load_nb72, pool_tokens
 
 MODEL_ID = "facebook/dinov2-base"
@@ -162,8 +163,12 @@ def _dinov2_config(num_labels: int) -> Dinov2Config:
 class DinoV2SkinService:
     """Giữ hai model DINOv2 và tuần tự hóa các lần suy luận trên cùng thiết bị."""
 
-    def __init__(self, specs: dict[str, ModeSpec], device: str = "auto") -> None:
+    def __init__(
+        self, specs: dict[str, ModeSpec], device: str = "auto", gate_path: Path | None = None
+    ) -> None:
         self.specs = specs
+        self.gate_path = gate_path
+        self.gate: InputGate | None = None
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "cpu"
         self.device = torch.device(device)
@@ -174,6 +179,13 @@ class DinoV2SkinService:
     def load(self) -> None:
         for mode, spec in self.specs.items():
             self.models[mode] = self._load_one(spec)
+        if self.gate_path is not None:
+            self.gate = load_input_gate(
+                self.gate_path,
+                {mode: m.checkpoint_sha256 for mode, m in self.models.items()},
+                2 * next(iter(self.models.values())).model.config.hidden_size,
+                self.device,
+            )
 
     def _load_one(self, spec: ModeSpec) -> LoadedModel:
         checkpoint = spec.run_dir / "best_model.pt"
@@ -342,10 +354,14 @@ class DinoV2SkinService:
                     # Thứ hạng theo phiếu SVM (đúng NB72); nếu điểm liên tục chọn lớp khác thì báo chưa chắc.
                     uncertain = int(probabilities.argmax()) != int(order[0])
                 else:
-                    scores = self._scores(m, self._views(m, pixels))
+                    hidden = m.model.dinov2(pixel_values=self._views(m, pixels)).last_hidden_state
+                    # Same two steps as Dinov2ForImageClassification, keeping the pooled features.
+                    feats = pool_tokens(hidden)
+                    scores = m.model.classifier(feats).float()
                     raw = scores.softmax(dim=-1).mean(dim=0).cpu()
                     probabilities = raw
                     order = torch.argsort(probabilities, descending=True)
+                input_check = self.gate.check(feats[:1], mode) if self.gate is not None else None
             target = int(order[0])
             heatmap = self._gradcam(m, pixels, target) if explain else None
 
@@ -359,6 +375,7 @@ class DinoV2SkinService:
             "raw_model_confidence": float(raw[target]),
             "confidence_kind": "temperature_scaled" if m.svm is not None else "softmax_tta_" + m.tta,
             "ranking_uncertain": uncertain,
+            "input_check": input_check,
         }
         if heatmap is not None:
             preview = m.display_transform(rgb)

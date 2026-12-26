@@ -10,7 +10,7 @@ The complete project is split into three repositories:
 | **skin-disease-backend** (this repository) | FastAPI service with the two DINOv2 models and Grad-CAM |
 | [skin-disease-research](https://github.com/VoTrungKien-23520809/skin-disease-research) | Notebooks, experiment results and evaluation scripts |
 
-**Research use only.** Neither classifier has a healthy-skin class. The service can assign a high score to an unrelated image. Its outputs cannot establish or rule out a diagnosis. Use synthetic or authorized, de-identified inputs.
+**Research use only.** Neither classifier has a healthy-skin class. The input check described below catches most unrelated images but not healthy skin. Its outputs cannot establish or rule out a diagnosis. Use synthetic or authorized, de-identified inputs.
 
 ## Models
 
@@ -22,6 +22,22 @@ The complete project is split into three repositories:
 The API applies EXIF orientation, converts to RGB, resizes the shorter side, center-crops and normalizes the image. Clinical ranking follows SVM votes. Display scores use temperature-scaled continuous support. If the two disagree on the first class, the API marks the result as uncertain. Dermoscopy averages softmax scores from the original and horizontally flipped views.
 
 Grad-CAM targets the predicted class on the original view, using the last transformer block's first normalization layer. It differentiates the continuous SVM score for clinical photographs and the class logit for dermoscopy. The overlay indicates model sensitivity, not a lesion boundary.
+
+## Input check
+
+A linear head on the pooled backbone features decides whether an upload looks like a skin photograph (`clinical`) or a dermoscopic image (`dermoscopy`). The response field `input_check` holds `accepted`, `score`, `title` and `message`. The prediction is still returned, and the app lets the user open it. Without `checkpoints/input_gate.npz` the field is `null`.
+
+Negatives come from COCO val2017. Images were split 50/25/25 into fitting, threshold and test parts. Images linked by lesion, patient, case, SHA-256 or pHash distance up to 4 stay together, and the classifiers' test images were used only for testing. Seventeen COCO close-ups of human skin were removed before fitting.
+
+| Test images | `clinical` rejected | `dermoscopy` rejected |
+| --- | --- | --- |
+| Valid: DermNet or HAM10000, not linked to validation | 17 / 3948 (0.43%) | 21 / 1900 (1.11%) |
+| Valid: also not linked to classifier training images | 13 / 3540 (0.37%) | 9 / 1202 (0.75%) |
+| Valid for `clinical` only: PAD-UFES-20 | 0 / 165 | 155 / 165 (93.9%) |
+| Valid for `clinical` only: SCIN | 0 / 132 | 131 / 132 (99.2%) |
+| Unrelated: COCO | 1225 / 1254 (97.7%) | 1253 / 1254 (99.9%) |
+
+Healthy skin is accepted on purpose. Screenshots and document scans were too few for a reliable rate (3 of 6 and 20 of 22 rejected in `clinical` mode).
 
 ## Run locally
 
@@ -37,12 +53,12 @@ uv sync --locked --dev
 
 ### 2. Install the private model bundle
 
-Obtain `Derma-Backend-Models-v0.5.0.zip` from the project maintainer. The weights and regression fixtures are distributed separately from Git. A source checkout alone cannot start the service. No training notebooks or image datasets are required.
+Obtain `Derma-Backend-Models-v0.6.0.zip` from the project maintainer. The weights and regression fixtures are distributed separately from Git. A source checkout alone cannot start the service. No training notebooks or image datasets are required.
 
 From the repository root, adapt the archive path if needed. Skip extraction if the bundle is already installed.
 
 ```powershell
-Expand-Archive -LiteralPath "$HOME\Downloads\Derma-Backend-Models-v0.5.0.zip" -DestinationPath .
+Expand-Archive -LiteralPath "$HOME\Downloads\Derma-Backend-Models-v0.6.0.zip" -DestinationPath .
 uv run --locked python scripts/verify_models.py --regression
 ```
 
@@ -54,10 +70,11 @@ checkpoints/
   ham/                               # NB69
   dermnet_nb72_rbf.npz
   dermnet_nb72_rbf_support_calibration.json
+  input_gate.npz                     # input check, both modes
   regression/                        # saved test scores and ordered labels, tests only
 ```
 
-Each model directory contains `best_model.pt`, `experiment_config.json`, `selection_lock.json` and `test_summary.json`. The summaries supply evaluation metadata. Running the verifier without `--regression` checks only the ten deployment files.
+Each model directory contains `best_model.pt`, `experiment_config.json`, `selection_lock.json` and `test_summary.json`. The summaries supply evaluation metadata. Running the verifier without `--regression` checks only the eleven deployment files.
 
 ### 3. Start the API
 
@@ -110,14 +127,18 @@ uv run --locked ruff check src tests scripts
 uv run --locked pytest -q -rs
 ```
 
-The full suite uses both real checkpoints. It covers API responses, Grad-CAM, upload validation, alert boundaries, the saved HAM10000 regression and SVM score/gradient parity with scikit-learn. To test just the SVM implementation and threshold logic without model files:
+The full suite uses both real checkpoints. It covers API responses, the access key, the input check, Grad-CAM, upload validation, alert boundaries, the saved HAM10000 regression and SVM score/gradient parity with scikit-learn. To test just the SVM implementation and threshold logic without model files:
 
 ```powershell
 uv run --locked pytest -q tests/test_nb72.py tests/test_alert_rule.py -k "not matches_phase5b_test_result"
 ```
 
+## Hosting
+
+The [Dockerfile](Dockerfile) builds a CPU server that downloads the private model bundle at startup and requires an access key. See [deploy/README.md](deploy/README.md).
+
 ## Scope and privacy
 
-The server is intended for a local demonstration. It has no authentication or TLS termination. Keep it on loopback. The API returns the input filename and image hash, and explanations include image content. Keep response files private. Training datasets, checkpoints, user images and research notebooks are excluded from this repository.
+The server is intended for a local demonstration. Without `SKIN_API_KEY` it has no authentication, so keep it on loopback. TLS must come from the host or a proxy. See [deploy/README.md](deploy/README.md) before making it reachable from the internet. The API returns the input filename and image hash, and explanations include image content. Keep response files private. Training datasets, checkpoints, user images and research notebooks are excluded from this repository.
 
 **Author** · Võ Trung Kiên, 23520809 · University of Information Technology

@@ -1,0 +1,28 @@
+# Checks that need no model files. The full test suite runs locally with the private bundle.
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t derma-api .
+      - name: Runs as a normal user with the pinned CPU packages
+        run: |
+          docker run --rm derma-api sh -c 'test "$(id -u)" = 1000 && python -c "import torch; assert torch.__version__ == \"2.11.0+cpu\""'
+      - name: Refuses to start without an access key
+        run: |
+          if docker run --rm derma-api uvicorn skin_disease.api.main:app --app-dir src > log.txt 2>&1; then exit 1; fi
+          cat log.txt
+          grep -q "SKIN_API_KEY is required" log.txt
+      - name: Refuses to start without the verified model files
+        run: |
+          if docker run --rm -e SKIN_API_KEY=ci-only-key-0123456789abcdef derma-api > log.txt 2>&1; then exit 1; fi
+          cat log.txt
+          grep -q "best_model.pt" log.txt
+      - name: Access key and input check tests inside the image
+        run: |
+          docker run --rm --user root -e SKIN_REQUIRE_API_KEY= -v "$PWD/tests:/home/app/derma/tests:ro" derma-api sh -c 'pip install -q "pytest>=8.4,<9" "httpx2>=2.0,<3" && PYTHONPATH=src python -m pytest -q -p no:cacheprovider tests/test_api_key.py tests/test_input_gate.py -k "not keeps_the_prediction"'

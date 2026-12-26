@@ -11,6 +11,7 @@ CHECKPOINTS = PROJECT_ROOT / "checkpoints"
 DERMNET_RUN_DIR = CHECKPOINTS / "dermnet"
 HAM_RUN_DIR = CHECKPOINTS / "ham"
 DERMNET_HEAD = CHECKPOINTS / "dermnet_nb72_rbf.npz"
+INPUT_GATE = CHECKPOINTS / "input_gate.npz"
 
 # Ngưỡng hiển thị của bản demo. Thống kê độ phủ của đầu tuyến tính không áp dụng cho SVM.
 DEFAULT_CONFIDENCE_THRESHOLD = 0.50
@@ -36,6 +37,18 @@ def _read_probability(name: str, default: float) -> float:
     return value
 
 
+def _read_api_key() -> str | None:
+    value = os.getenv("SKIN_API_KEY", "").strip()
+    if not value:
+        # The Docker image sets this, so a hosted server cannot start open by mistake.
+        if os.getenv("SKIN_REQUIRE_API_KEY", "").strip().lower() not in ("", "0", "false"):
+            raise ValueError("SKIN_API_KEY is required because SKIN_REQUIRE_API_KEY is set")
+        return None
+    if len(value) < 24 or not value.isascii():
+        raise ValueError("SKIN_API_KEY must have at least 24 ASCII characters")
+    return value
+
+
 def _read_origins() -> tuple[str, ...]:
     raw_value = os.getenv(
         "SKIN_ALLOWED_ORIGINS",
@@ -53,6 +66,9 @@ class Settings:
     low_confidence_threshold: float
     allowed_origins: tuple[str, ...]
     dermnet_head_path: Path = DERMNET_HEAD
+    input_gate_path: Path = INPUT_GATE
+    # None = no key needed, for local use only.
+    api_key: str | None = None
 
 
 def load_settings() -> Settings:
@@ -68,4 +84,6 @@ def load_settings() -> Settings:
         ),
         allowed_origins=_read_origins(),
         dermnet_head_path=Path(os.getenv("SKIN_DERMNET_HEAD", str(DERMNET_HEAD))).expanduser(),
+        input_gate_path=Path(os.getenv("SKIN_INPUT_GATE", str(INPUT_GATE))).expanduser(),
+        api_key=_read_api_key(),
     )

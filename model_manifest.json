@@ -9,6 +9,7 @@
   "checkpoints/ham/experiment_config.json": "2f321db354175e5d9499672cc65c95150734c57b05c2f9a97344c8ae45ebc0e0",
   "checkpoints/ham/selection_lock.json": "11ade231c0bb095ebda1dd2cc6e4962086dac839c49199dd53f154ee08392cbd",
   "checkpoints/ham/test_summary.json": "19b5506675e72707bbe88150944700e70a2ae5bffad4f4c06980f5faa33ffd7a",
+  "checkpoints/input_gate.npz": "3bc663e35c838a563cc063f89d43777e2f52a95c2b9a38e8a6161b7001e46c0c",
   "checkpoints/regression/ham_test_labels.txt": "7d141edc07328c88fe4f396b6d10a035a4863d7997853a841446c7eb8c3d3616",
   "checkpoints/regression/test_proba_hflip.npy": "3dc46652d37e6ec68653280e761c4eb5565bc038ad213dec8be065aa9e58d0ed"
 }
