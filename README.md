@@ -135,7 +135,7 @@ uv run --locked pytest -q tests/test_nb72.py tests/test_alert_rule.py -k "not ma
 
 ## Hosting
 
-The [Dockerfile](Dockerfile) builds a CPU server that downloads the private model bundle at startup and requires an access key. See [deploy/README.md](deploy/README.md).
+The [Dockerfile](Dockerfile) builds a CPU server that requires an access key. The weights come from a private image or a private repository. See [deploy/README.md](deploy/README.md).
 
 ## Scope and privacy
 

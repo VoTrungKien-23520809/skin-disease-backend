@@ -2,15 +2,7 @@
 
 The image runs both models on CPU. Measured on a laptop limited to two threads: about 1.5 s per clinical image, 2.9 s per dermoscopic image with Grad-CAM, and 2.2 GB of RAM. A shared cloud vCPU can be slower. Choose at least 2 vCPU and 4 GB of RAM.
 
-Set these on the host. Store the last two as secrets.
-
-| Variable | Value |
-| --- | --- |
-| `SKIN_MODEL_REPO` | Private Hugging Face model repository with the contents of `checkpoints/` |
-| `HF_TOKEN` | Read-only token limited to that repository |
-| `SKIN_API_KEY` | Random access key, at least 24 characters |
-
-Create a key in PowerShell:
+`SKIN_API_KEY` is required: a random access key of at least 24 ASCII characters, stored as a secret on the host. Create one in PowerShell:
 
 ```powershell
 -join ((1..40) | ForEach-Object { '{0:x}' -f (Get-Random -Maximum 16) })
@@ -20,17 +12,35 @@ The app sends the key in the `X-API-Key` header. In the debug build, long-press 
 
 The image refuses to start without `SKIN_API_KEY`. Only `/` and `/health` answer without the key, and the key is checked before an upload is read.
 
-## Hugging Face Space
+The weights are not in this repository. Either add them to a private image, as below, or set `SKIN_MODEL_REPO` (a private Hugging Face model repository with the contents of `checkpoints/`) and `HF_TOKEN` (read-only, limited to that repository) to download them at startup.
 
-Create a Docker Space and push this repository without `checkpoints/`. The Space needs this block at the top of its own `README.md`:
+## Azure Container Apps
 
-```yaml
----
-title: Derma API
-sdk: docker
-app_port: 7860
----
-```
+This is the deployment used for the demonstration. Check first that the active subscription belongs to you: `az account show` also lists subscriptions other people shared with you.
+
+1. Create a resource group and a Basic container registry. Leave the admin user and anonymous pull off.
+2. Build this repository as `derma-api:0.6.0`, then a second private image that adds the weights:
+
+   ```dockerfile
+   FROM <registry>.azurecr.io/derma-api:0.6.0
+   COPY --chown=app checkpoints checkpoints
+   RUN python scripts/verify_models.py
+   ```
+
+   `az acr build` is refused on some student subscriptions. Build with Docker and push instead.
+3. Create a Container Apps environment in `WorkloadProfiles` mode. `Express` mode cannot pull from the registry with a system-assigned identity.
+4. Create the app from the second image:
+
+   ```bash
+   az containerapp create -g <group> -n derma --environment <environment> \
+     --image <registry>.azurecr.io/derma-api:0.6.0-models \
+     --registry-server <registry>.azurecr.io --registry-identity system \
+     --cpu 2 --memory 4Gi --min-replicas 0 --max-replicas 1 \
+     --ingress external --target-port 7860 \
+     --secrets api-key=<key> --env-vars SKIN_API_KEY=secretref:api-key
+   ```
+
+Azure supplies the HTTPS address. `--max-replicas 1` caps the cost and `--min-replicas 0` stops the container when nobody uses it, so the first request after a pause waits for the models to load. Open `/health` a few minutes before a demonstration. The registry has a small fixed daily cost.
 
 ## Any other host
 
