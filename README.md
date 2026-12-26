@@ -129,10 +129,10 @@ uv run --locked ruff check src tests scripts
 uv run --locked pytest -q -rs
 ```
 
-The full suite uses both real checkpoints. It covers API responses, the access key, the input check, Grad-CAM, upload validation, alert boundaries, the saved HAM10000 regression and SVM score/gradient parity with scikit-learn. To test just the SVM implementation and threshold logic without model files:
+The full suite uses both real checkpoints. It covers API responses, the access key, the input check, Grad-CAM, upload validation, alert boundaries, the saved HAM10000 regression and SVM score/gradient parity with scikit-learn. Tests that read the private model files carry the `needs_models` marker. GitHub Actions runs the others inside the Docker image. To run those without the bundle:
 
 ```powershell
-uv run --locked pytest -q tests/test_nb72.py tests/test_alert_rule.py -k "not matches_phase5b_test_result"
+uv run --locked pytest -q -m "not needs_models"
 ```
 
 ## Hosting

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from skin_disease.api.config import load_settings
+from skin_disease.api.dinov2_service import DinoV2SkinService
 from skin_disease.api.input_gate import InputGate, load_input_gate
 from skin_disease.api.main import create_app
 
@@ -54,6 +56,7 @@ def test_gate_for_other_checkpoints_or_size_is_refused(tmp_path: Path) -> None:
         load_input_gate(path, SHA, 8, CPU)
 
 
+@pytest.mark.needs_models
 @pytest.mark.parametrize("mode", ["clinical", "dermoscopy"])
 def test_api_reports_the_check_and_keeps_the_prediction(mode: str) -> None:
     buffer = BytesIO()
@@ -78,6 +81,56 @@ def test_api_reports_the_check_and_keeps_the_prediction(mode: str) -> None:
     assert bodies[0]["top_predictions"] == bodies[1]["top_predictions"] == bodies[2]["top_predictions"]
 
 
+class _TinyBackbone:
+    """Turns image columns into tokens, so a mirrored image gives different features."""
+
+    def dinov2(self, pixel_values: torch.Tensor) -> SimpleNamespace:
+        return SimpleNamespace(last_hidden_state=pixel_values.mean(2).transpose(1, 2))
+
+    def classifier(self, feats: torch.Tensor) -> torch.Tensor:
+        return feats[:, :3]
+
+
+class _TinySvm:
+    def __call__(self, feats: torch.Tensor) -> torch.Tensor:
+        return feats[:, :3]
+
+    support = __call__
+
+
+@pytest.mark.parametrize(("mode", "tta"), [("clinical", "none"), ("dermoscopy", "hflip")])
+def test_gate_gets_the_mean_over_the_views_of_the_mode(mode: str, tta: str) -> None:
+    """Runs the real predict code on a tiny backbone, so it needs no model files."""
+    pixels = torch.rand(3, 4, 5, generator=torch.Generator().manual_seed(0))
+    names = ["a", "b", "c"]
+    service = DinoV2SkinService({}, "cpu")
+    service.models[mode] = SimpleNamespace(
+        model=_TinyBackbone(), svm=_TinySvm() if mode == "clinical" else None, tta=tta,
+        calibration={"temperature": 1.0, "method": "temperature_scaled_svm_support"},
+        eval_transform=lambda _: pixels, class_order=names,
+        spec=SimpleNamespace(display_vi=dict.fromkeys(names, ""), malignant=()),
+    )
+    seen = []
+
+    class SpyGate:
+        def check(self, features: torch.Tensor, _mode: str) -> dict:
+            seen.append(features)
+            return {"accepted": True}
+
+    service.gate = SpyGate()
+    service.predict(Image.new("RGB", (5, 4)), mode)
+
+    def features(view: torch.Tensor) -> torch.Tensor:
+        columns = view.mean(1)
+        return torch.cat((columns[:, 0], columns[:, 1:].mean(1)))
+
+    one, mirrored = features(pixels), features(pixels.flip(2))
+    assert not torch.allclose(one, mirrored)
+    expected = (one + mirrored) / 2 if tta == "hflip" else one
+    assert torch.allclose(seen[0], expected[None])
+
+
+@pytest.mark.needs_models
 def test_dermoscopy_check_averages_both_mirrored_views() -> None:
     noise = np.random.default_rng(0).integers(0, 255, (12, 16, 3), dtype=np.uint8)
     image = Image.fromarray(noise).resize((448, 448), Image.Resampling.BICUBIC)

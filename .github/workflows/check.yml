@@ -23,6 +23,6 @@ jobs:
           if docker run --rm -e SKIN_API_KEY=ci-only-key-0123456789abcdef derma-api > log.txt 2>&1; then exit 1; fi
           cat log.txt
           grep -q "best_model.pt" log.txt
-      - name: Access key and input check tests inside the image
+      - name: Tests that need no model files, inside the image
         run: |
-          docker run --rm --user root -e SKIN_REQUIRE_API_KEY= -v "$PWD/tests:/home/app/derma/tests:ro" derma-api sh -c 'pip install -q "pytest>=8.4,<9" "httpx2>=2.0,<3" && PYTHONPATH=src python -m pytest -q -p no:cacheprovider tests/test_api_key.py tests/test_input_gate.py -k "not keeps_the_prediction"'
+          docker run --rm --user root -e SKIN_REQUIRE_API_KEY= -v "$PWD/tests:/home/app/derma/tests:ro" -v "$PWD/pyproject.toml:/home/app/derma/pyproject.toml:ro" derma-api sh -c 'pip install -q "pytest>=8.4,<9" "httpx2>=2.0,<3" "scikit-learn==1.9.0" && python -m pytest -q -p no:cacheprovider -m "not needs_models"'

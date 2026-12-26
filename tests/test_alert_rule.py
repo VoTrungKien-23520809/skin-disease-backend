@@ -48,6 +48,7 @@ def test_clinical_mode_unchanged() -> None:
     assert malignant_in_top3("clinical", top3)
 
 
+@pytest.mark.needs_models
 @pytest.mark.skipif(not NB69.is_file(), reason="Không có xác suất NB69 đã lưu")
 def test_matches_phase5b_test_result() -> None:
     """Áp dụng đúng logic máy chủ lên xác suất NB69 (TTA lật ngang) đã lưu: 219 / 6 / 14 ảnh mel."""

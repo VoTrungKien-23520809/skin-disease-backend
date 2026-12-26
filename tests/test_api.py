@@ -33,6 +33,7 @@ def client() -> TestClient:
         yield test_client
 
 
+@pytest.mark.needs_models
 def test_health_lists_both_models(client: TestClient) -> None:
     body = client.get("/health").json()
     assert body["model_loaded"] is True
@@ -40,7 +41,9 @@ def test_health_lists_both_models(client: TestClient) -> None:
     assert body["confidence_threshold"] == 0.5
 
 
+@pytest.mark.needs_models
 @pytest.mark.parametrize(("mode", "count"), [("clinical", 23), ("dermoscopy", 7)])
+@pytest.mark.needs_models
 def test_classes_per_mode(client: TestClient, mode: str, count: int) -> None:
     body = client.get("/v1/classes", params={"mode": mode}).json()
     assert body["mode"] == mode
@@ -48,7 +51,9 @@ def test_classes_per_mode(client: TestClient, mode: str, count: int) -> None:
     assert any(item["malignant"] for item in body["classes"])
 
 
+@pytest.mark.needs_models
 @pytest.mark.parametrize("mode", ["clinical", "dermoscopy"])
+@pytest.mark.needs_models
 def test_explain_returns_top3_threshold_and_gradcam(client: TestClient, mode: str) -> None:
     response = client.post(
         "/v1/explain",
@@ -78,6 +83,7 @@ def test_explain_returns_top3_threshold_and_gradcam(client: TestClient, mode: st
     assert base64.b64decode(body["explanation"]["image_base64"])[:2] == b"\xff\xd8"
 
 
+@pytest.mark.needs_models
 def test_unknown_mode_is_rejected(client: TestClient) -> None:
     response = client.post(
         "/v1/predict",
@@ -87,6 +93,7 @@ def test_unknown_mode_is_rejected(client: TestClient) -> None:
     assert response.status_code == 422
 
 
+@pytest.mark.needs_models
 def test_rejects_non_image(client: TestClient) -> None:
     response = client.post("/v1/predict", files={"file": ("a.txt", b"hello", "text/plain")})
     assert response.status_code == 415
