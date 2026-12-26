@@ -1,0 +1,115 @@
+# Derma | Skin Disease Backend
+
+FastAPI inference service for [Derma Mobile](https://github.com/VoTrungKien-23520809/skin-disease-mobile), a graduation thesis project at the University of Information Technology, VNU-HCM. The client uploads one image and selects the acquisition mode. The server returns three ranked predictions, a confidence indicator, a Vietnamese recommendation and, on request, a Grad-CAM overlay.
+
+**Research use only.** Neither classifier has a healthy-skin class. The service can assign a high score to an unrelated image. Its outputs cannot establish or rule out a diagnosis. Use synthetic or authorized, de-identified inputs.
+
+## Models
+
+| Query parameter | Expected input | Backbone and classifier | Output |
+| --- | --- | --- | --- |
+| `mode=clinical` (default) | Close-up clinical photograph | DINOv2-Base at 392 px (NB70) with an RBF SVM (NB72) | 23 DermNet groups |
+| `mode=dermoscopy` | Dermoscopic image | DINOv2-Base at 448 px with a linear head (NB69) | 7 HAM10000 classes |
+
+The API applies EXIF orientation, converts to RGB, resizes the shorter side, center-crops and normalizes the image. Clinical ranking follows SVM votes. Display scores use temperature-scaled continuous support. If the two disagree on the first class, the API marks the result as uncertain. Dermoscopy averages softmax scores from the original and horizontally flipped views.
+
+Grad-CAM targets the predicted class on the original view, using the last transformer block's first normalization layer. It differentiates the continuous SVM score for clinical photographs and the class logit for dermoscopy. The overlay indicates model sensitivity, not a lesion boundary.
+
+## Run locally
+
+The tested setup uses Windows, Python 3.12, [uv](https://docs.astral.sh/uv/), PyTorch 2.11 and the CUDA 12.8 wheel index. Allow several GB for the environment. With `SKIN_DEVICE=auto`, PyTorch uses CUDA when available and otherwise selects CPU.
+
+### 1. Install dependencies
+
+```powershell
+git clone https://github.com/VoTrungKien-23520809/skin-disease-backend.git
+cd skin-disease-backend
+uv sync --locked --dev
+```
+
+### 2. Install the private model bundle
+
+Obtain `Derma-Backend-Models-v0.5.0.zip` from the project maintainer. The weights and regression fixtures are distributed separately from Git. A source checkout alone cannot start the service. No training notebooks or image datasets are required.
+
+From the repository root, adapt the archive path if needed. Skip extraction if the bundle is already installed.
+
+```powershell
+Expand-Archive -LiteralPath "$HOME\Downloads\Derma-Backend-Models-v0.5.0.zip" -DestinationPath .
+uv run --locked python scripts/verify_models.py --regression
+```
+
+The archive contains a single `checkpoints/` directory. The verifier compares its files with `model_manifest.json` using SHA-256. Use the complete matching bundle, including the calibration file, to reproduce the app scores.
+
+```text
+checkpoints/
+  dermnet/                           # NB70
+  ham/                               # NB69
+  dermnet_nb72_rbf.npz
+  dermnet_nb72_rbf_support_calibration.json
+  regression/                        # saved test scores and ordered labels, tests only
+```
+
+Each model directory contains `best_model.pt`, `experiment_config.json`, `selection_lock.json` and `test_summary.json`. The summaries supply evaluation metadata. Running the verifier without `--regression` checks only the ten deployment files.
+
+### 3. Start the API
+
+```powershell
+uv run --locked uvicorn skin_disease.api.main:app --app-dir src --host 127.0.0.1 --port 8000
+```
+
+Both models load and warm up at startup. Wait for the startup confirmation, then open [Swagger UI](http://127.0.0.1:8000/docs) or run the following command in a second PowerShell window.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+Check for `model_loaded = True`, both modes and 30 classes in total. The Android emulator reaches this server at `http://10.0.2.2:8000`. For a USB-connected Android device, use `adb reverse tcp:8000 tcp:8000` and set the debug app URL to `http://127.0.0.1:8000`.
+
+## HTTP interface
+
+| Method | Route | Purpose |
+| --- | --- | --- |
+| GET | `/` | Service name and documentation links |
+| GET | `/health` | Device, loaded models, checkpoint hashes and thresholds |
+| GET | `/v1/modes` | Available acquisition modes |
+| GET | `/v1/classes` | Ordered class list for the selected mode |
+| POST | `/v1/predict` | Predictions without an overlay |
+| POST | `/v1/explain` | Predictions plus Grad-CAM, used by the mobile app |
+
+Pass `mode` in the query string and send one multipart field called `file`. JPEG, PNG and WebP are accepted up to 10 MiB by default. Replace the sample paths below with local files.
+
+```powershell
+curl.exe -sS -F "file=@sample.jpg;type=image/jpeg" "http://127.0.0.1:8000/v1/predict?mode=clinical"
+curl.exe -sS -F "file=@scope.png;type=image/png" "http://127.0.0.1:8000/v1/explain?mode=dermoscopy" -o "$env:TEMP\derma-response.json"
+```
+
+The response includes `predicted_group`, `top_predictions`, `model_confidence`, `low_confidence`, `recommendation`, `model` and `inference_ms`. The explanation contains Base64-encoded JPEGs in `preview_base64` and `image_base64`. See [OpenAPI](http://127.0.0.1:8000/openapi.json) for complete schemas.
+
+### Recommendation priority
+
+1. Low confidence (default score below 0.50) or disagreement in clinical ranking produces `see_doctor`.
+2. Otherwise a flagged top-three class meeting its threshold produces `see_doctor_soon`. The dermoscopy melanoma threshold is 0.07. Other flagged classes use 0.15.
+3. All remaining results receive `reference`. This label does not exclude disease.
+
+These are research display rules. They do not alter the prediction ranking.
+
+## Configuration and tests
+
+See [.env.example](.env.example) for environment variables. Set them in the shell before startup or pass `--env-file .env` to Uvicorn. The default model paths resolve relative to this repository. The manifest verifier checks the standard bundle layout.
+
+```powershell
+uv run --locked ruff check src tests scripts
+uv run --locked pytest -q -rs
+```
+
+The full suite uses both real checkpoints. It covers API responses, Grad-CAM, upload validation, alert boundaries, the saved HAM10000 regression and SVM score/gradient parity with scikit-learn. To test just the SVM implementation and threshold logic without model files:
+
+```powershell
+uv run --locked pytest -q tests/test_nb72.py tests/test_alert_rule.py -k "not matches_phase5b_test_result"
+```
+
+## Scope and privacy
+
+The server is intended for a local demonstration. It has no authentication or TLS termination. Keep it on loopback. The API returns the input filename and image hash, and explanations include image content. Keep response files private. Training datasets, checkpoints, user images and research notebooks are excluded from this repository.
+
+**Author** · Võ Trung Kiên, 23520809 · University of Information Technology

@@ -1,0 +1,14 @@
+{
+  "checkpoints/dermnet/best_model.pt": "7c253523f04f159610720adb5bbdd9e18df5301db3d66fd4a33de78dc426ede7",
+  "checkpoints/dermnet/experiment_config.json": "6537e8b4db2feb90dc7ef679bb320763d7d69b0fad5446eb5bee1bdbdf3416f2",
+  "checkpoints/dermnet/selection_lock.json": "2829d1f28b5e44a2322c349051a805f6edf196c64404c5dde9cefe59fc3bc6a2",
+  "checkpoints/dermnet/test_summary.json": "013545e782a4e87694e502535001e8f7ad63d4b39026b8517b7fff6164d6a9ea",
+  "checkpoints/dermnet_nb72_rbf.npz": "fe6061a5d051867374bd75d57f2eae49decd06815e01f6fbca9156aa3d104a66",
+  "checkpoints/dermnet_nb72_rbf_support_calibration.json": "5519cddc3683525052940463f3aabae758d403fb7f665acda7ca4ec64a641403",
+  "checkpoints/ham/best_model.pt": "24abcbe35cf7436ab2cef243ed5f4b3510ff89bd51805f17a4db818769341b80",
+  "checkpoints/ham/experiment_config.json": "2f321db354175e5d9499672cc65c95150734c57b05c2f9a97344c8ae45ebc0e0",
+  "checkpoints/ham/selection_lock.json": "11ade231c0bb095ebda1dd2cc6e4962086dac839c49199dd53f154ee08392cbd",
+  "checkpoints/ham/test_summary.json": "19b5506675e72707bbe88150944700e70a2ae5bffad4f4c06980f5faa33ffd7a",
+  "checkpoints/regression/ham_test_labels.txt": "7d141edc07328c88fe4f396b6d10a035a4863d7997853a841446c7eb8c3d3616",
+  "checkpoints/regression/test_proba_hflip.npy": "3dc46652d37e6ec68653280e761c4eb5565bc038ad213dec8be065aa9e58d0ed"
+}

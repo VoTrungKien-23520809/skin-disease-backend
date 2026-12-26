@@ -1,0 +1,43 @@
+[project]
+name = "skin-disease-backend"
+version = "0.5.0"
+description = "Derma inference API for clinical and dermoscopic images"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.141.1",
+  "numpy==2.5.2",
+  "pillow==12.3.0",
+  "pydantic==2.13.5",
+  "python-multipart>=0.0.20,<1",
+  "starlette==1.6.0",
+  "torch==2.11.0",
+  "torchvision==0.26.0",
+  "transformers==4.57.6",
+  "uvicorn[standard]==0.52.4",
+]
+
+[dependency-groups]
+dev = [
+  "scikit-learn==1.9.0",
+  "httpx2>=2.0,<3",
+  "pytest>=8.4,<9",
+  "ruff>=0.12,<1",
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu128" }
+torchvision = { index = "pytorch-cu128" }
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
